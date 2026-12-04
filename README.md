@@ -3,6 +3,12 @@
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.23746168-blue.svg)](https://doi.org/10.5281/zenodo.23746168)
 [![crates.io](https://img.shields.io/crates/v/eyeron.svg)](https://crates.io/crates/eyeron)
 
+> [!NOTE]
+> New development is happening in
+> [eyemind](https://github.com/eyereasoner/eyemind).
+> `eyemind file.n3` compiles and runs an N3 document, and
+> `eyemind --program file.n3` prints the compiled program.
+
 Eyeron is a Rust reasoner for **Notation3 (N3)**. It derives conclusions from facts and rules, writes N3 proofs, and checks those proofs. It runs as a command-line program, a Rust library, and a browser application. RDF formats can supply data to its N3 rules.
 
 [Playground](https://eyereasoner.github.io/eyeron/playground#example=socrates) · [Specification](SPEC.md) · [Examples](https://eyereasoner.github.io/eyeron/examples/)
