@@ -419,7 +419,55 @@ impl Parser {
                 }
             }
         }
-        let root = self.scopes.pop().unwrap().graph;
+        let mut root = self.scopes.pop().unwrap().graph;
+        if !self.doc.rules.is_empty() {
+            use std::collections::{BTreeMap, BTreeSet};
+
+            let mut readers: BTreeMap<Option<Name>, (BTreeSet<Name>, BTreeSet<Name>)> = BTreeMap::new();
+            for rule in &self.doc.rules {
+                if !rule.premise.iter().any(|triple| matches!(&triple.p, Term::Iri(p) if p == LOG_CONCLUSION)) { continue; }
+                for triple in &rule.premise.triples {
+                    let predicate = match &triple.p { Term::Iri(name) => Some(name.clone()), _ => None };
+                    let (subjects, objects) = readers.entry(predicate).or_default();
+                    if let Term::Var(name) = &triple.s { subjects.insert(name.clone()); }
+                    if let Term::Var(name) = &triple.o { objects.insert(name.clone()); }
+                }
+            }
+            let names: std::collections::BTreeSet<_> = self.tokens.iter().filter_map(|token| match &token.kind {
+                TokenKind::Var(name) => Some(Name::from(name.as_str())),
+                _ => None,
+            }).collect();
+            let mut serial = 0;
+            let mut fresh = || loop {
+                serial += 1;
+                let name = Name::from(format!("eyeron_q{serial}"));
+                if !names.contains(&name) {
+                    root.universals.insert(name.clone());
+                    break name;
+                }
+            };
+            for fact in self.doc.facts.iter_mut().filter(|_| !readers.is_empty()) {
+                let subject = matches!(fact.s, Term::Formula(_) | Term::List(_));
+                let object = matches!(fact.o, Term::Formula(_) | Term::List(_));
+                if !subject && !object { continue; }
+                let predicate = match &fact.p { Term::Iri(name) => Some(name.clone()), _ => None };
+                let mut collisions = BTreeSet::new();
+                for key in [predicate, None] {
+                    if let Some((subjects, objects)) = readers.get(&key) {
+                        if subject { collisions.extend(subjects.intersection(&names).cloned()); }
+                        if object { collisions.extend(objects.intersection(&names).cloned()); }
+                    }
+                }
+                if collisions.is_empty() { continue; }
+                let key = fact.clone();
+                scope_stored_rules(fact, &collisions, &mut fresh);
+                if *fact != key {
+                    if let Some(source) = self.doc.fact_sources.remove(&key) {
+                        self.doc.fact_sources.insert(fact.clone(), source);
+                    }
+                }
+            }
+        }
         self.doc.universals = root.universals;
         self.doc.existentials = root.existentials;
         Ok(self.doc)
@@ -1492,6 +1540,58 @@ impl Parser {
     fn peek(&self) -> &Token { &self.tokens[self.pos] }
 
     fn peek_kind(&self) -> &TokenKind { &self.peek().kind }
+}
+
+// Quick variables used only by rules inside a stored formula belong to
+// that formula. Names also used by the enclosing fact remain shared.
+fn scope_stored_rules(fact: &mut Triple, collisions: &std::collections::BTreeSet<Name>, fresh: &mut impl FnMut() -> Name) {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn is_rule(triple: &Triple) -> bool {
+        matches!(&triple.p, Term::Iri(p) if p == LOG_IMPLIES || p == LOG_IMPLIED_BY)
+    }
+    fn collect(term: &Term, shared: &mut BTreeSet<Name>) {
+        match term {
+            Term::Var(name) => { shared.insert(name.clone()); }
+            Term::List(items) => items.iter().for_each(|item| collect(item, shared)),
+            Term::Formula(graph) => {
+                for triple in graph.iter().filter(|triple| !is_rule(triple)) {
+                    for term in [&triple.s, &triple.p, &triple.o] { collect(term, shared); }
+                }
+            }
+            _ => {}
+        }
+    }
+    fn rewrite(term: &mut Term, shared: &BTreeSet<Name>, collisions: &BTreeSet<Name>, fresh: &mut impl FnMut() -> Name) {
+        match term {
+            Term::List(items) => items.iter_mut().for_each(|item| rewrite(item, shared, collisions, fresh)),
+            Term::Formula(graph) => {
+                let mut local = BTreeMap::new();
+                for triple in &mut graph.triples {
+                    if is_rule(triple) {
+                        let mut vars = BTreeSet::new();
+                        for term in [&triple.s, &triple.o] { collect(term, &mut vars); }
+                        for name in vars.into_iter().filter(|name| collisions.contains(name) && !shared.contains(name)) {
+                            local.entry(name).or_insert_with(&mut *fresh);
+                        }
+                        if !local.is_empty() {
+                            *triple = triple.rename_free_universals(&local);
+                        }
+                    } else {
+                        for term in [&mut triple.s, &mut triple.p, &mut triple.o] {
+                            rewrite(term, shared, collisions, fresh);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if collisions.is_empty() { return; }
+    let mut shared = BTreeSet::new();
+    for term in [&fact.s, &fact.p, &fact.o] { collect(term, &mut shared); }
+    for term in [&mut fact.s, &mut fact.p, &mut fact.o] { rewrite(term, &shared, collisions, fresh); }
 }
 
 fn same_variant(a: &TokenKind, b: &TokenKind) -> bool {

@@ -207,6 +207,12 @@ existential outside a universal, nest the universal:
 } .
 ```
 
+A quick variable used only inside a rule stored in a quoted fact can share
+its spelling with the variable that reads the formula in a rule that calls
+`log:conclusion`. Those two variables have distinct identities. If the enclosing fact also uses the
+variable outside the stored rule, that occurrence and the occurrences in
+the stored rule share the fact's binding.
+
 Universal assertions are instantiated on demand rather than by enumerating an
 infinite closure. Existential witnesses depend on the universal assignment
 within their scope.

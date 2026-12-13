@@ -353,11 +353,11 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_d7004d6334839e98: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_2c7706083aba1bf1: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_now_505108364efddc1d: function() {
+        __wbg_now_288fd3e8bf7c7d15: function() {
             const ret = Date.now();
             return ret;
         },

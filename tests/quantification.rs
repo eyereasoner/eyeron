@@ -462,3 +462,29 @@ fn isomorphism_backtracks_across_symmetric_nested_graphs() {
     );
     assert!(output.contains(":result :ok true"), "{output}");
 }
+
+#[test]
+fn stored_rule_variables_stay_apart_from_the_rule_that_reads_it() {
+    let source = r#"
+@prefix log: <http://www.w3.org/2000/10/swap/log#> .
+@prefix : <http://example.org/ns#> .
+:reading :rule { { ?x a :Cat } => { ?x a :Animal } }.
+{
+  :reading :rule ?x .
+  ( { :Koko a :Cat } ?x ) log:conjunction ?all.
+  ?all log:conclusion ?result.
+  ?result log:includes { :Koko a :Animal }.
+}
+=>
+{
+  :passed :my :test.
+}.
+    "#;
+    let doc = parse_n3(source, None).unwrap();
+    let result = reason_document(&doc, &ReasonerOptions { proof: true, ..Default::default() });
+    let output = triples_to_n3(&doc.prefixes, &result.derived);
+    assert!(output.contains(":passed :my :test"), "{output}");
+    let proof = eyeron::proof_to_n3(&doc.prefixes, &result);
+    let report = eyeron::proof_check_n3::check_proof_document(&doc, &proof).unwrap();
+    assert!(report.valid(), "{:?}", report.failures);
+}

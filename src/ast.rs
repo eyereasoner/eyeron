@@ -414,6 +414,11 @@ pub struct Triple {
 }
 
 impl Triple {
+    pub(crate) fn rename_free_universals(&self, vars: &BTreeMap<Name, Name>) -> Self {
+        let renaming = Renaming { vars: vars.clone(), blanks: BTreeMap::new() };
+        renaming.triple(self)
+    }
+
     pub fn new(s: Term, p: Term, o: Term) -> Self { Self { s, p, o } }
 
     pub fn is_ground(&self) -> bool {
